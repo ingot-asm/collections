@@ -3,18 +3,18 @@
 #  Contract: ENGINE.md "Collection".
 #
 #  A Collection is a V_ARRAY whose ARR has ARRF_COLL: its entries are the
-#  items. It is an object: holders share it (_arr_cow never copies it), so
+#  items. It is an object: holders share it (_core_arr_cow never copies it), so
 #  push/put/forget/transform... change it in place for everyone; methods that
 #  return a new collection build a new array. JSON, counting, foreach,
 #  $c[k] and isset() see the items like an array's.
 #
 #  Entry points (the module's whole API):
-#    (t,a,b) _coll_method(recv_slot, name_ptr, name_len, argv, argc)
-#    (t,a,b) _coll_construct(argv, argc)      new Collection($items)
-#    (ptr,len) _coll_to_str(t,a,b)            __toString (toJson)
-#    (t,a,b) _coll_prop(t,a,b, name_ptr, name_len)   __get: throws
-#    helper handlers (Support/registry.s): _coll_fn_collect, _coll_fn_make, _coll_fn_wrap,
-#      _coll_fn_empty, _coll_fn_times, _coll_fn_range   (argv, argc)
+#    (t,a,b) _collections_method(recv_slot, name_ptr, name_len, argv, argc)
+#    (t,a,b) _collections_construct(argv, argc)      new Collection($items)
+#    (ptr,len) _collections_to_str(t,a,b)            __toString (toJson)
+#    (t,a,b) _collections_prop(t,a,b, name_ptr, name_len)   __get: throws
+#    helper handlers (Support/registry.s): _collections_fn_collect, _collections_fn_make, _collections_fn_wrap,
+#      _collections_fn_empty, _collections_fn_times, _collections_fn_range   (argv, argc)
 #
 #  Register map (arm64 -> x86-64): x19 rbx, x20 r12, x21 r13, x22 r14,
 #  x23 r15; x24..x28 live in the ENTER frame at [rbp + S24 .. S28].
@@ -146,7 +146,7 @@ SECTION_TEXT
 # ARR* c_new(cap) — an empty collection
 c_new:
     sub rsp, 8
-    call _arr_new
+    call _core_arr_new
     or qword ptr [rax + ARR_FLAGS], ARRF_COLL
     add rsp, 8
     ret
@@ -154,7 +154,7 @@ c_new:
 # ARR* c_plain(src) — a plain array copy of src (no object flags)
 c_plain:
     sub rsp, 8
-    call _arr_clone
+    call _core_arr_clone
     and qword ptr [rax + ARR_FLAGS], 4  # only Value's ARRF_HASINT stays
     add rsp, 8
     ret
@@ -162,7 +162,7 @@ c_plain:
 # ARR* c_copy(src) — a collection holding a copy of src's entries
 c_copy:
     sub rsp, 8
-    call _arr_clone
+    call _core_arr_clone
     mov rcx, qword ptr [rax + ARR_FLAGS]
     and rcx, 4                          # Value's ARRF_HASINT
     or rcx, ARRF_COLL
@@ -192,7 +192,7 @@ c_push:
     mov qword ptr [rsp], rsi
     mov qword ptr [rsp + 8], rdx
     mov qword ptr [rsp + 16], rcx
-    call _arr_push
+    call _core_arr_push
     mov rdi, rax
     mov rsi, qword ptr [rsp]
     mov rdx, qword ptr [rsp + 8]
@@ -207,7 +207,7 @@ c_set:
     mov qword ptr [rsp], r8
     mov qword ptr [rsp + 8], r9
     mov qword ptr [rsp + 16], r10
-    call _arr_slot
+    call _core_arr_slot
     mov rdi, rax
     mov rsi, qword ptr [rsp]
     mov rdx, qword ptr [rsp + 8]
@@ -281,7 +281,7 @@ c_remove:
 c_index:
     push rbx
     mov rbx, rdi
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     jz 8f
     sub rax, qword ptr [rbx + ARR_ENTRIES]
@@ -361,7 +361,7 @@ c_arrayable:
     mov rax, rsi
     LEAVE
 1:  mov edi, 1
-    call _arr_new
+    call _core_arr_new
     mov r14, rax
     cmp rbx, V_NULL
     jle 9f
@@ -444,7 +444,7 @@ c_calls:
     mov rdi, qword ptr [rax]
     mov rsi, qword ptr [rax + 8]
     mov rdx, qword ptr [rax + 16]
-    call _val_call
+    call _core_val_call
     add rsp, 88
     ret
 
@@ -484,7 +484,7 @@ c_truthy_call:
     mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
-    call _val_truthy
+    call _core_val_truthy
     add rsp, 8
     ret
 
@@ -504,7 +504,7 @@ c_seg:
     mov rsi, rcx
     mov rdx, r8
     mov rcx, r9
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     jz 8f
     mov rdx, qword ptr [rax + 8]
@@ -517,7 +517,7 @@ c_seg:
     jmp 9f
 5:  cmp rdi, V_ROW
     jne 8f
-    call _val_index
+    call _core_val_index
     jmp 9f
 8:  mov rax, V_UNDEF
     xor edx, edx
@@ -554,7 +554,7 @@ c_data_get:
 1:  mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
-    call _val_to_str
+    call _core_val_to_str
     mov qword ptr [rbp + S25], rax
     add rax, rdx
     mov qword ptr [rbp + S26], rax
@@ -805,45 +805,45 @@ c_wp_test:
     cmp rax, OP_CMP
     je 48f
     call c_wp_ab                        # = and ==
-    call _val_loose_eq
+    call _core_val_loose_eq
     LEAVE
 41: call c_wp_ab
-    call _val_loose_eq
+    call _core_val_loose_eq
     xor eax, 1
     LEAVE
 42: call c_wp_ab                        # r < v
-    call _val_compare
+    call _core_val_compare
     cmp eax, 0
     setl al
     movzx eax, al
     LEAVE
 43: call c_wp_ba                        # r > v is v < r
-    call _val_compare
+    call _core_val_compare
     cmp eax, 0
     setl al
     movzx eax, al
     LEAVE
 44: call c_wp_ab
-    call _val_compare
+    call _core_val_compare
     cmp eax, 0
     setle al
     movzx eax, al
     LEAVE
 45: call c_wp_ba
-    call _val_compare
+    call _core_val_compare
     cmp eax, 0
     setle al
     movzx eax, al
     LEAVE
 46: call c_wp_ab
-    call _val_strict_eq
+    call _core_val_strict_eq
     LEAVE
 47: call c_wp_ab
-    call _val_strict_eq
+    call _core_val_strict_eq
     xor eax, 1
     LEAVE
 48: call c_wp_ab
-    call _val_compare
+    call _core_val_compare
     cmp eax, 0
     setne al
     movzx eax, al
@@ -891,9 +891,9 @@ c_in:
     mov rdx, r13
     test r15, r15
     jz 2f
-    call _val_strict_eq
+    call _core_val_strict_eq
     jmp 3f
-2:  call _val_loose_eq
+2:  call _core_val_loose_eq
 3:  test rax, rax
     jz 1b
     mov eax, 1
@@ -1026,11 +1026,11 @@ c_sort:
 # scratch buffer returned, as val_alloc)
 c_alloc:
     sub rsp, 8
-    call _arena_alloc
+    call _core_arena_alloc
     test rax, rax
     jnz 9f
     LSTR rdi, "Out of memory"
-    call _val_set_error
+    call _core_val_set_error
     TLA rax, T_val_trash
 9:  add rsp, 8
     ret
@@ -1061,7 +1061,7 @@ c_cmp_key:
     mov rcx, qword ptr [r11 + ENT_KEY]
     mov r8, qword ptr [r11 + ENT_KEY + 8]
     mov r9, qword ptr [r11 + ENT_KEY + 16]
-1:  call _val_compare
+1:  call _core_val_compare
     movsxd rax, eax
     test rbx, rbx
     jz 2f
@@ -1079,7 +1079,7 @@ c_cmp_user:
     mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
-    call _val_to_int
+    call _core_val_to_int
     add rsp, 8
     ret
 
@@ -1118,8 +1118,8 @@ c_sorted:
 #  Entry points
 # ===========================================================================
 
-# (t,a,b) _coll_method(recv_slot, name_ptr, name_len, argv, argc)
-FN _coll_method
+# (t,a,b) _collections_method(recv_slot, name_ptr, name_len, argv, argc)
+FN _collections_method
     ENTER SLOTS
     mov rbx, rdi
     mov r12, rsi
@@ -1152,12 +1152,12 @@ FN _coll_method
     call c_msg
     mov rsi, rax
     LA rdi, l_c_bad
-    call _val_throw
+    call _core_val_throw
     RET_NULL
 
-# (t,a,b) _coll_prop(t,a,b, name_ptr, name_len) — Collection::__get: the
+# (t,a,b) _collections_prop(t,a,b, name_ptr, name_len) — Collection::__get: the
 # higher-order proxies are not provided, so every property throws
-FN _coll_prop
+FN _collections_prop
     ENTER
     LA rdi, l_c_prop1
     mov rsi, rcx
@@ -1166,15 +1166,15 @@ FN _coll_prop
     call c_msg
     mov rsi, rax
     LA rdi, l_c_exc
-    call _val_throw
+    call _core_val_throw
     RET_NULL
 
-# (ptr, len) _coll_to_str(t,a,b) — __toString: toJson()
-FN _coll_to_str
-    jmp _val_json
+# (ptr, len) _collections_to_str(t,a,b) — __toString: toJson()
+FN _collections_to_str
+    jmp _core_val_json
 
-# (t,a,b) _coll_construct(argv, argc) — new Collection($items = [])
-FN _coll_construct
+# (t,a,b) _collections_construct(argv, argc) — new Collection($items = [])
+FN _collections_construct
     ENTER
     test rsi, rsi
     jz 1f
@@ -1188,12 +1188,12 @@ FN _coll_construct
     call c_new
     RET_ARR rax
 
-FN _coll_fn_collect
-    jmp _coll_construct
-FN _coll_fn_make
-    jmp _coll_construct
+FN _collections_fn_collect
+    jmp _collections_construct
+FN _collections_fn_make
+    jmp _collections_construct
 
-FN _coll_fn_empty
+FN _collections_fn_empty
     ENTER
     xor edi, edi
     call c_new
@@ -1202,7 +1202,7 @@ FN _coll_fn_empty
 # Collection::wrap($value): a collection's items, an array, [] for null,
 # else [$value]
 #   r14 argv  r15 argc  r12, r13, S24 the value
-FN _coll_fn_wrap
+FN _collections_fn_wrap
     ENTER SLOTS
     mov r14, rdi
     mov r15, rsi
@@ -1232,13 +1232,13 @@ FN _coll_fn_wrap
 9:  RET_ARR rbx
 
 # Collection::range($from, $to, $step = 1) — range()
-FN _coll_fn_range
+FN _collections_fn_range
     ENTER
     mov rdx, rdi                    # range() (Lang), through the helpers
     mov rcx, rsi
     LSTR rdi, "range"
     mov esi, 5
-    call _call_function
+    call _core_call_function
     cmp rax, V_ARRAY
     jne 9f
     or qword ptr [rdx + ARR_FLAGS], ARRF_COLL
@@ -1247,7 +1247,7 @@ FN _coll_fn_range
 # Collection::times($number, $callback = null) — 1..n, mapped by the
 # callback ($number, $index)
 #   rbx argv  r12 argc  r13 the collection  r14 n  r15 i
-FN _coll_fn_times
+FN _collections_fn_times
     ENTER
     mov rbx, rdi
     mov r12, rsi
@@ -1259,7 +1259,7 @@ FN _coll_fn_times
     mov rdi, qword ptr [rbx]
     mov rsi, qword ptr [rbx + 8]
     mov rdx, qword ptr [rbx + 16]
-    call _val_to_int
+    call _core_val_to_int
     mov r14, rax
     mov r15d, 1
 1:  cmp r15, r14
@@ -1288,10 +1288,10 @@ c_msg:
     mov r12, rsi
     mov r13, rdx
     mov r14, rcx
-    call _str_len
+    call _core_str_len
     mov r15, rax
     mov rdi, r14
-    call _str_len
+    call _core_str_len
     add rax, r15
     add rax, r13
     lea rdi, [rax + 1]
@@ -1299,14 +1299,14 @@ c_msg:
     mov qword ptr [rbp + S24], rax
     mov rdi, rax
     mov rsi, rbx
-    call _buf_cstr
+    call _core_buf_cstr
     mov rdi, rax
     mov rsi, r12
     mov rdx, r13
-    call _mem_copy
+    call _core_mem_copy
     mov rdi, rax
     mov rsi, r14
-    call _buf_cstr
+    call _core_buf_cstr
     mov byte ptr [rax], 0
     mov rax, qword ptr [rbp + S24]
     LEAVE
@@ -1419,7 +1419,7 @@ p_truthy:
     mov rdi, qword ptr [rax + ENT_VAL]
     mov rsi, qword ptr [rax + ENT_VAL + 8]
     mov rdx, qword ptr [rax + ENT_VAL + 16]
-    jmp _val_truthy
+    jmp _core_val_truthy
 p_cb:
     jmp c_truthy_call
 p_wp:
@@ -1433,7 +1433,7 @@ p_looseeq:                              # $value == ctx-slot
     mov rcx, qword ptr [rax]
     mov r8, qword ptr [rax + 8]
     mov r9, qword ptr [rax + 16]
-    jmp _val_loose_eq
+    jmp _core_val_loose_eq
 # in_array(data_get($item, key), values, strict): ctx = [key slot, ARR*, strict]
 p_in:
     push rbx
@@ -1543,7 +1543,7 @@ c_join:
     mov rdi, qword ptr [r10 + ENT_VAL]
     mov rsi, qword ptr [r10 + ENT_VAL + 8]
     mov rdx, qword ptr [r10 + ENT_VAL + 16]
-    call _val_to_str
+    call _core_val_to_str
     mov rcx, qword ptr [rbp + S24]
     shl rcx, 4
     mov qword ptr [r15 + rcx], rax
@@ -1568,14 +1568,14 @@ c_join:
     mov rdi, qword ptr [rbp + S27]
     mov rsi, r12
     mov rdx, r13
-    call _mem_copy
+    call _core_mem_copy
     mov qword ptr [rbp + S27], rax
 4:  mov rcx, qword ptr [rbp + S24]
     shl rcx, 4
     mov rsi, qword ptr [r15 + rcx]
     mov rdx, qword ptr [r15 + rcx + 8]
     mov rdi, qword ptr [rbp + S27]
-    call _mem_copy
+    call _core_mem_copy
     mov qword ptr [rbp + S27], rax
     inc qword ptr [rbp + S24]
     jmp 3b
@@ -1686,7 +1686,7 @@ c_keys_arg:
     jnz 2f
     LEAVE
 2:  mov rdi, r12
-    call _arr_new
+    call _core_arr_new
     mov r13, rax
     xor r14d, r14d
 3:  cmp r14, r12
@@ -1766,7 +1766,7 @@ CM cm_tojson
     mov edi, V_ARRAY
     mov rsi, rbx
     xor edx, edx
-    call _val_json
+    call _core_val_json
     mov rcx, rdx
     mov rdx, rax
     mov eax, V_STR
@@ -1892,7 +1892,7 @@ CM cm_get
     mov rsi, qword ptr [r12]
     mov rdx, qword ptr [r12 + 8]
     mov rcx, qword ptr [r12 + 16]
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     jz 8f
     mov r10, rax
@@ -1927,7 +1927,7 @@ CM cm_hasany
     mov rsi, qword ptr [r10 + ENT_VAL]
     mov rdx, qword ptr [r10 + ENT_VAL + 8]
     mov rcx, qword ptr [r10 + ENT_VAL + 16]
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     setne al
     movzx eax, al
@@ -2062,7 +2062,7 @@ c_argtrue:
     mov rdi, qword ptr [rax]
     mov rsi, qword ptr [rax + 8]
     mov rdx, qword ptr [rax + 16]
-    jmp _val_truthy
+    jmp _core_val_truthy
 1:  xor eax, eax
     ret
 
@@ -2075,7 +2075,7 @@ c_argint:
     mov rdi, qword ptr [rax]
     mov rsi, qword ptr [rax + 8]
     mov rdx, qword ptr [rax + 16]
-    jmp _val_to_int
+    jmp _core_val_to_int
 1:  mov rax, rcx
     ret
 
@@ -2295,7 +2295,7 @@ c_sortby:
     mov r12, rsi
     mov r13, rdx
     mov rdi, qword ptr [rbx + ARR_COUNT]
-    call _arr_new
+    call _core_arr_new
     mov r14, rax
     xor r15d, r15d
 1:  cmp r15, qword ptr [rbx + ARR_COUNT]
@@ -2364,7 +2364,7 @@ CM cm_sortbydesc
     test qword ptr [rax + ARR_FLAGS], ARRF_OBJMASK
     jnz 2f
     LSTR rdi, "sortBy() with several comparisons is not supported"
-    call _val_set_error
+    call _core_val_set_error
     RET_NULL
 2:  mov rdi, rbx
     mov rsi, r12
@@ -2474,7 +2474,7 @@ CM cm_uniquestrict
     mov rcx, qword ptr [r11 + ENT_VAL]
     mov r8, qword ptr [r11 + ENT_VAL + 8]
     mov r9, qword ptr [r11 + ENT_VAL + 16]
-    call _val_compare
+    call _core_val_compare
     test eax, eax
     jnz 11b
     jmp 10b                             # a duplicate
@@ -2484,7 +2484,7 @@ CM cm_uniquestrict
     call c_put_ent
     jmp 10b
 20: xor edi, edi                        # by a key / strictly: in_array($id, $exists)
-    call _arr_new
+    call _core_arr_new
     mov qword ptr [rbp + S26], rax
     mov rdi, r12
     mov rsi, r13
@@ -2566,7 +2566,7 @@ CM cm_groupby
     mov qword ptr [rsp + 8], rdx
     mov qword ptr [rsp + 16], rcx
     xor edi, edi                        # the rest
-    call _arr_new
+    call _core_arr_new
     mov qword ptr [rbp + S24], rax
     mov qword ptr [rbp + S26], 1
 11: mov r10, qword ptr [r15 + 8]
@@ -2604,7 +2604,7 @@ CM cm_groupby
     mov qword ptr [rsp + 40], rdx
     mov qword ptr [rsp + 48], rcx
     mov edi, 1
-    call _arr_new
+    call _core_arr_new
     mov qword ptr [rbp + S28], rax
     mov rdi, rax
     lea rsi, [rsp + 32]
@@ -2635,7 +2635,7 @@ CM cm_groupby
     mov qword ptr [rsp + 88], rcx
     mov rdi, qword ptr [rbp + S25]
     mov rsi, rax
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     jz 63f
     mov rdi, qword ptr [rax + SLOT_A]
@@ -2752,7 +2752,7 @@ CM cm_countby
     IF_ERR_C 9f
     mov rdi, r15
     mov rsi, rax
-    call _arr_slot
+    call _core_arr_slot
     mov r10, qword ptr [rax + 8]
     cmp qword ptr [rax], V_INT
     je 2f
@@ -2793,7 +2793,7 @@ CM cm_partition
     mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
-    call _val_truthy
+    call _core_val_truthy
     jmp 3f
 2:  mov rdi, rsp
     call c_wp_test
@@ -2919,7 +2919,7 @@ CM cm_implode
     LA rax, l_c_empty
     xor edx, edx
     jmp 7f
-6:  call _val_to_str
+6:  call _core_val_to_str
 7:  mov rdi, r14
     mov rsi, rax
     call c_join
@@ -2937,13 +2937,13 @@ CM cm_join
     mov rdi, qword ptr [r12 + SLOT_SIZE]
     mov rsi, qword ptr [r12 + SLOT_SIZE + 8]
     mov rdx, qword ptr [r12 + SLOT_SIZE + 16]
-    call _val_to_str
+    call _core_val_to_str
     mov r15, rax
     mov qword ptr [rbp + S24], rdx
     test rdx, rdx
     jnz 2f
 1:  ARGV 0
-    call _val_to_str
+    call _core_val_to_str
     mov rdi, rbx
     mov rsi, rax
     call c_join
@@ -2972,7 +2972,7 @@ CM cm_join
     call c_slice
     mov qword ptr [rbp + S26], rax
     ARGV 0
-    call _val_to_str
+    call _core_val_to_str
     mov rdi, qword ptr [rbp + S26]
     mov rsi, rax
     call c_join
@@ -2982,7 +2982,7 @@ CM cm_join
     mov rdi, qword ptr [r10 + ENT_VAL]
     mov rsi, qword ptr [r10 + ENT_VAL + 8]
     mov rdx, qword ptr [r10 + ENT_VAL + 16]
-    call _val_to_str
+    call _core_val_to_str
     mov qword ptr [rbp + S28], rax
     mov r14, rdx
     mov rdi, qword ptr [rbp + S27]
@@ -2993,15 +2993,15 @@ CM cm_join
     mov rdi, rax
     mov rsi, qword ptr [rbp + S26]
     mov rdx, qword ptr [rbp + S27]
-    call _mem_copy
+    call _core_mem_copy
     mov rdi, rax
     mov rsi, r15
     mov rdx, qword ptr [rbp + S24]
-    call _mem_copy
+    call _core_mem_copy
     mov rdi, rax
     mov rsi, qword ptr [rbp + S28]
     mov rdx, r14
-    call _mem_copy
+    call _core_mem_copy
     mov rdx, qword ptr [rbp + S25]
     mov rcx, qword ptr [rbp + S27]
     add rcx, qword ptr [rbp + S24]
@@ -3046,7 +3046,7 @@ c_acc_add:
     mov rdi, qword ptr [rbp + S25]
     mov rsi, qword ptr [rbp + S26]
     mov rdx, qword ptr [rbp + S27]
-    call _val_add
+    call _core_val_add
     mov qword ptr [rbp + S25], rax
     mov qword ptr [rbp + S26], rdx
     mov qword ptr [rbp + S27], rcx
@@ -3087,7 +3087,7 @@ CM cm_avg
     mov ecx, V_INT
     mov r8, qword ptr [rbp + S28]
     xor r9d, r9d
-    call _val_div
+    call _core_val_div
     LEAVE
 9:  RET_NULL
 
@@ -3139,7 +3139,7 @@ CM cm_max
     mov rdi, qword ptr [rbp + S25]
     mov rsi, qword ptr [rbp + S26]
     mov rdx, qword ptr [rbp + S27]
-4:  call _val_compare
+4:  call _core_val_compare
     test eax, eax
     jns 2b
     mov rax, qword ptr [rsp]
@@ -3205,7 +3205,7 @@ CM cm_median
     mov edi, V_INT
     xor esi, esi
     xor edx, edx
-    call _val_add
+    call _core_val_add
     mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
@@ -3215,14 +3215,14 @@ CM cm_median
     mov rcx, qword ptr [r10 + ENT_VAL]
     mov r8, qword ptr [r10 + ENT_VAL + 8]
     mov r9, qword ptr [r10 + ENT_VAL + 16]
-    call _val_add
+    call _core_val_add
     mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
     mov ecx, V_INT
     mov r8d, 2
     xor r9d, r9d
-    call _val_div
+    call _core_val_div
     LEAVE
 9:  RET_NULL
 
@@ -3310,7 +3310,7 @@ CM cm_every
     mov rdi, rax
     mov rsi, rdx
     mov rdx, rcx
-    call _val_truthy
+    call _core_val_truthy
     IF_ERR_C 7f
     test rax, rax
     jnz 1b
@@ -3365,9 +3365,9 @@ CM cm_search
     mov r9, qword ptr [r12 + 16]
     test r15, r15
     jz 3f
-    call _val_strict_eq
+    call _core_val_strict_eq
     jmp 4f
-3:  call _val_loose_eq
+3:  call _core_val_loose_eq
 4:  test rax, rax
     jz 1b
 5:  mov r10, qword ptr [rbp + S25]
@@ -3402,7 +3402,7 @@ CM cm_firstorfail
     LEAVE
 8:  LA rdi, l_c_inf
     LA rsi, l_c_empty
-    call _val_throw
+    call _core_val_throw
 9:  RET_NULL
 
 # whereBetween($key, $values): >= the first and <= the last
@@ -3538,7 +3538,7 @@ CM cm_prepend
     mov rsi, qword ptr [r10 + ENT_KEY]
     mov rdx, qword ptr [r10 + ENT_KEY + 8]
     mov rcx, qword ptr [r10 + ENT_KEY + 16]
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     jnz 6b
     mov rdi, r14
@@ -3754,7 +3754,7 @@ CM cm_union
     mov rsi, qword ptr [r10 + ENT_KEY]
     mov rdx, qword ptr [r10 + ENT_KEY + 8]
     mov rcx, qword ptr [r10 + ENT_KEY + 16]
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     jnz 1b
     mov rdi, r14
@@ -3794,7 +3794,7 @@ CM cm_flatten
     cmp qword ptr [r12], V_FLOAT        # INF (any float: all the way)
     je 1f
     ARGV 0
-    call _val_to_int
+    call _core_val_to_int
     mov r14, rax
 1:  xor edi, edi
     call c_new
@@ -3978,7 +3978,7 @@ CM cm_except
 c_key_in:
     ENTER
     mov rbx, rcx
-    call _arr_norm_key
+    call _core_arr_norm_key
     mov r12, rax
     mov r13, rdx
     mov r14, rcx
@@ -3990,7 +3990,7 @@ c_key_in:
     mov rdi, qword ptr [r10 + ENT_VAL]
     mov rsi, qword ptr [r10 + ENT_VAL + 8]
     mov rdx, qword ptr [r10 + ENT_VAL + 16]
-    call _arr_norm_key
+    call _core_arr_norm_key
     cmp rax, r12
     jne 1b
     cmp rax, V_INT
@@ -4003,7 +4003,7 @@ c_key_in:
     mov rdi, rdx
     mov rsi, r13
     mov rdx, r14
-    call _mem_eq
+    call _core_mem_eq
     test rax, rax
     jz 1b
 7:  mov eax, 1
@@ -4037,7 +4037,7 @@ CM cm_intersect
     mov rdi, qword ptr [r10 + ENT_VAL]
     mov rsi, qword ptr [r10 + ENT_VAL + 8]
     mov rdx, qword ptr [r10 + ENT_VAL + 16]
-    call _val_to_str
+    call _core_val_to_str
     mov qword ptr [rbp + S26], rax
     mov qword ptr [rbp + S27], rdx
     mov qword ptr [rbp + S29], 0        # found among the others?
@@ -4049,12 +4049,12 @@ CM cm_intersect
     mov rdi, qword ptr [r10 + ENT_VAL]
     mov rsi, qword ptr [r10 + ENT_VAL + 8]
     mov rdx, qword ptr [r10 + ENT_VAL + 16]
-    call _val_to_str
+    call _core_val_to_str
     cmp rdx, qword ptr [rbp + S27]
     jne 3b
     mov rdi, rax
     mov rsi, qword ptr [rbp + S26]
-    call _mem_eq
+    call _core_mem_eq
     test rax, rax
     jz 3b
     mov eax, 1
@@ -4094,7 +4094,7 @@ CM cm_intersectbykeys
     mov rsi, qword ptr [r10 + ENT_KEY]
     mov rdx, qword ptr [r10 + ENT_KEY + 8]
     mov rcx, qword ptr [r10 + ENT_KEY + 16]
-    call _arr_find
+    call _core_arr_find
     test rax, rax
     setne al
     movzx eax, al
@@ -4131,7 +4131,7 @@ CM cm_combine
     jmp 1b
 8:  LA rdi, l_c_valerr
     LA rsi, l_c_combine
-    call _val_throw
+    call _core_val_throw
     RET_NULL
 9:  RET_ARR r15
 
@@ -4197,7 +4197,7 @@ CM cm_zip
     inc qword ptr [rbp + S25]
     jmp 3b
 80: LSTR rdi, "zip() takes at most 7 arguments here"
-    call _val_set_error
+    call _core_val_set_error
     RET_NULL
 9:  mov rax, qword ptr [rbp + S24]
     RET_ARR rax
@@ -4282,7 +4282,7 @@ CM cm_when
     mov rdi, qword ptr [rsp]
     mov rsi, qword ptr [rsp + 8]
     mov rdx, qword ptr [rsp + 16]
-    call _val_truthy
+    call _core_val_truthy
     xor rax, qword ptr [rbp + S28]
     lea r14, [r12 + SLOT_SIZE]          # the callback
     test rax, rax
@@ -4303,7 +4303,7 @@ CM cm_when
     LEAVE
 8:  RET_ARR rbx
 80: LSTR rdi, "Higher-order collection proxies are not supported"
-    call _val_set_error
+    call _core_val_set_error
     RET_NULL
 
 # whenEmpty($callback, $default = null) / whenNotEmpty(...):

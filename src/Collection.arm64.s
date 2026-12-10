@@ -3,18 +3,18 @@
 //  "Collection".
 //
 //  A Collection is a V_ARRAY whose ARR has ARRF_COLL: its entries are the
-//  items. It is an object: holders share it (_arr_cow never copies it), so
+//  items. It is an object: holders share it (_core_arr_cow never copies it), so
 //  push/put/forget/transform… change it in place for everyone; methods that
 //  return a new collection build a new array. JSON, counting, foreach,
 //  $c[k] and isset() see the items like an array's.
 //
 //  Entry points (the module's whole API):
-//    (t,a,b) _coll_method(recv_slot, name_ptr, name_len, argv, argc)
-//    (t,a,b) _coll_construct(argv, argc)      new Collection($items)
-//    (ptr,len) _coll_to_str(t,a,b)            __toString (toJson)
-//    (t,a,b) _coll_prop(t,a,b, name_ptr, name_len)   __get: throws
-//    helper handlers (Support/registry.s): _coll_fn_collect, _coll_fn_make, _coll_fn_wrap,
-//      _coll_fn_empty, _coll_fn_times, _coll_fn_range   (argv, argc)
+//    (t,a,b) _collections_method(recv_slot, name_ptr, name_len, argv, argc)
+//    (t,a,b) _collections_construct(argv, argc)      new Collection($items)
+//    (ptr,len) _collections_to_str(t,a,b)            __toString (toJson)
+//    (t,a,b) _collections_prop(t,a,b, name_ptr, name_len)   __get: throws
+//    helper handlers (Support/registry.s): _collections_fn_collect, _collections_fn_make, _collections_fn_wrap,
+//      _collections_fn_empty, _collections_fn_times, _collections_fn_range   (argv, argc)
 //
 //  Method handlers are (t,a,b) h(recv_slot, argv, argc); in them
 //  x19 = the items (ARR*), x20 = argv, x21 = argc.
@@ -123,7 +123,7 @@ SECTION_TEXT
 c_new:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
-    bl _arr_new
+    bl _core_arr_new
     ldr x9, [x0, #ARR_FLAGS]
     orr x9, x9, #ARRF_COLL
     str x9, [x0, #ARR_FLAGS]
@@ -134,7 +134,7 @@ c_new:
 c_plain:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
-    bl _arr_clone
+    bl _core_arr_clone
     ldr x9, [x0, #ARR_FLAGS]
     and x9, x9, #4                  // only Value's ARRF_HASINT stays
     str x9, [x0, #ARR_FLAGS]
@@ -145,7 +145,7 @@ c_plain:
 c_copy:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
-    bl _arr_clone
+    bl _core_arr_clone
     ldr x9, [x0, #ARR_FLAGS]
     and x9, x9, #4                  // Value's ARRF_HASINT
     orr x9, x9, #ARRF_COLL
@@ -174,7 +174,7 @@ c_push:
     mov x29, sp
     stp x1, x2, [sp, #16]
     str x3, [sp, #32]
-    bl _arr_push
+    bl _core_arr_push
     ldp x1, x2, [sp, #16]
     ldr x3, [sp, #32]
     bl c_store
@@ -187,7 +187,7 @@ c_set:
     mov x29, sp
     stp x4, x5, [sp, #16]
     str x6, [sp, #32]
-    bl _arr_slot
+    bl _core_arr_slot
     ldp x1, x2, [sp, #16]
     ldr x3, [sp, #32]
     bl c_store
@@ -258,7 +258,7 @@ c_index:
     mov x29, sp
     str x19, [sp, #16]
     mov x19, x0
-    bl _arr_find
+    bl _core_arr_find
     cbz x0, 8f
     ldr x9, [x19, #ARR_ENTRIES]
     sub x0, x0, x9
@@ -335,7 +335,7 @@ c_arrayable:
     mov x0, x1
     LEAVE
 1:  mov x0, #1
-    bl _arr_new
+    bl _core_arr_new
     mov x22, x0
     cmp x19, #V_NULL
     b.le 9f
@@ -413,7 +413,7 @@ c_calls:
     ldp x9, x1, [x0]
     ldr x2, [x0, #16]
     mov x0, x9
-    bl _val_call
+    bl _core_val_call
     ldp x29, x30, [sp], #96
     ret
 
@@ -451,7 +451,7 @@ c_truthy_call:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     bl c_callvk
-    bl _val_truthy
+    bl _core_val_truthy
     ldp x29, x30, [sp], #16
     ret
 
@@ -473,7 +473,7 @@ c_seg:
     mov x1, x3
     mov x2, x4
     mov x3, x5
-    bl _arr_find
+    bl _core_arr_find
     cbz x0, 8f
     ldp x9, x1, [x0]
     ldr x2, [x0, #16]
@@ -484,7 +484,7 @@ c_seg:
     b 9f
 5:  cmp x0, #V_ROW
     b.ne 8f
-    bl _val_index
+    bl _core_val_index
     b 9f
 8:  mov x0, #V_UNDEF
     mov x1, #0
@@ -518,7 +518,7 @@ c_data_get:
 1:  mov x0, x9
     mov x1, x10
     mov x2, x11
-    bl _val_to_str
+    bl _core_val_to_str
     mov x25, x0
     add x26, x0, x1
 2:  mov x27, x25                    // the segment: x25 .. x27
@@ -739,41 +739,41 @@ c_wp_test:
     cmp x9, #OP_CMP
     b.eq 48f
     bl c_wp_ab                      // = and ==
-    bl _val_loose_eq
+    bl _core_val_loose_eq
     LEAVE
 41: bl c_wp_ab
-    bl _val_loose_eq
+    bl _core_val_loose_eq
     eor x0, x0, #1
     LEAVE
 42: bl c_wp_ab                      // r < v
-    bl _val_compare
+    bl _core_val_compare
     cmp w0, #0
     cset x0, lt
     LEAVE
 43: bl c_wp_ba                      // r > v is v < r
-    bl _val_compare
+    bl _core_val_compare
     cmp w0, #0
     cset x0, lt
     LEAVE
 44: bl c_wp_ab
-    bl _val_compare
+    bl _core_val_compare
     cmp w0, #0
     cset x0, le
     LEAVE
 45: bl c_wp_ba
-    bl _val_compare
+    bl _core_val_compare
     cmp w0, #0
     cset x0, le
     LEAVE
 46: bl c_wp_ab
-    bl _val_strict_eq
+    bl _core_val_strict_eq
     LEAVE
 47: bl c_wp_ab
-    bl _val_strict_eq
+    bl _core_val_strict_eq
     eor x0, x0, #1
     LEAVE
 48: bl c_wp_ab
-    bl _val_compare
+    bl _core_val_compare
     cmp w0, #0
     cset x0, ne
     LEAVE
@@ -817,9 +817,9 @@ c_in:
     mov x1, x20
     mov x2, x21
     cbz x23, 2f
-    bl _val_strict_eq
+    bl _core_val_strict_eq
     b 3f
-2:  bl _val_loose_eq
+2:  bl _core_val_loose_eq
 3:  cbz x0, 1b
     mov x0, #1
     LEAVE
@@ -948,10 +948,10 @@ c_alloc:
     stp x29, x30, [sp, #-32]!
     mov x29, sp
     str x0, [sp, #16]
-    bl _arena_alloc
+    bl _core_arena_alloc
     cbnz x0, 9f
     LSTR x0, "Out of memory"
-    bl _val_set_error
+    bl _core_val_set_error
     TLA x0, T_val_trash
 9:  ldp x29, x30, [sp], #32
     ret
@@ -979,7 +979,7 @@ c_cmp_key:
 1:  mov x0, x9
     mov x1, x10
     mov x2, x11
-    bl _val_compare
+    bl _core_val_compare
     sxtw x0, w0
     ldr x9, [sp, #16]
     cbz x9, 2f
@@ -995,7 +995,7 @@ c_cmp_user:
     add x2, x1, #ENT_VAL
     mov x1, #2
     bl c_calls
-    bl _val_to_int
+    bl _core_val_to_int
     ldp x29, x30, [sp], #16
     ret
 
@@ -1035,8 +1035,8 @@ c_sorted:
 //  Entry points
 // ===========================================================================
 
-// (t,a,b) _coll_method(recv_slot, name_ptr, name_len, argv, argc)
-FN _coll_method
+// (t,a,b) _collections_method(recv_slot, name_ptr, name_len, argv, argc)
+FN _collections_method
     ENTER
     mov x19, x0
     mov x20, x1
@@ -1065,12 +1065,12 @@ FN _coll_method
     bl c_msg
     mov x1, x0
     LA x0, l_c_bad
-    bl _val_throw
+    bl _core_val_throw
     RET_NULL
 
-// (t,a,b) _coll_prop(t,a,b, name_ptr, name_len) — Collection::__get: the
+// (t,a,b) _collections_prop(t,a,b, name_ptr, name_len) — Collection::__get: the
 // higher-order proxies are not provided, so every property throws
-FN _coll_prop
+FN _collections_prop
     ENTER
     LA x0, l_c_prop1
     mov x1, x3
@@ -1079,15 +1079,15 @@ FN _coll_prop
     bl c_msg
     mov x1, x0
     LA x0, l_c_exc
-    bl _val_throw
+    bl _core_val_throw
     RET_NULL
 
-// (ptr, len) _coll_to_str(t,a,b) — __toString: toJson()
-FN _coll_to_str
-    b _val_json
+// (ptr, len) _collections_to_str(t,a,b) — __toString: toJson()
+FN _collections_to_str
+    b _core_val_json
 
-// (t,a,b) _coll_construct(argv, argc) — new Collection($items = [])
-FN _coll_construct
+// (t,a,b) _collections_construct(argv, argc) — new Collection($items = [])
+FN _collections_construct
     ENTER
     cbz x1, 1f
     ldp x9, x1, [x0]
@@ -1099,12 +1099,12 @@ FN _coll_construct
     bl c_new
     RET_ARR x0
 
-FN _coll_fn_collect
-    b _coll_construct
-FN _coll_fn_make
-    b _coll_construct
+FN _collections_fn_collect
+    b _collections_construct
+FN _collections_fn_make
+    b _collections_construct
 
-FN _coll_fn_empty
+FN _collections_fn_empty
     ENTER
     mov x0, #0
     bl c_new
@@ -1112,7 +1112,7 @@ FN _coll_fn_empty
 
 // Collection::wrap($value): a collection's items, an array, [] for null,
 // else [$value]
-FN _coll_fn_wrap
+FN _collections_fn_wrap
     ENTER
     mov x24, x0
     mov x25, x1
@@ -1139,13 +1139,13 @@ FN _coll_fn_wrap
 9:  RET_ARR x19
 
 // Collection::range($from, $to, $step = 1) — range()
-FN _coll_fn_range
+FN _collections_fn_range
     ENTER
     mov x2, x0                      // range() (Lang), through the helpers
     mov x3, x1
     LSTR x0, "range"
     mov x1, #5
-    bl _call_function
+    bl _core_call_function
     cmp x0, #V_ARRAY
     b.ne 9f
     ldr x9, [x1, #ARR_FLAGS]
@@ -1155,7 +1155,7 @@ FN _coll_fn_range
 
 // Collection::times($number, $callback = null) — 1..n, mapped by the
 // callback ($number, $index)
-FN _coll_fn_times
+FN _collections_fn_times
     ENTER
     mov x19, x0
     mov x20, x1
@@ -1165,7 +1165,7 @@ FN _coll_fn_times
     cbz x20, 9f
     ldp x0, x1, [x19]
     ldr x2, [x19, #16]
-    bl _val_to_int
+    bl _core_val_to_int
     mov x22, x0
     mov x23, #1
 1:  cmp x23, x22
@@ -1195,22 +1195,22 @@ c_msg:
     mov x20, x1
     mov x21, x2
     mov x22, x3
-    bl _str_len
+    bl _core_str_len
     mov x23, x0
     mov x0, x22
-    bl _str_len
+    bl _core_str_len
     add x0, x0, x23
     add x0, x0, x21
     add x0, x0, #1
     bl c_alloc
     mov x24, x0
     mov x1, x19
-    bl _buf_cstr
+    bl _core_buf_cstr
     mov x1, x20
     mov x2, x21
-    bl _mem_copy
+    bl _core_mem_copy
     mov x1, x22
-    bl _buf_cstr
+    bl _core_buf_cstr
     strb wzr, [x0]
     mov x0, x24
     LEAVE
@@ -1316,7 +1316,7 @@ p_truthy:
     mov x9, x1
     ldp x0, x1, [x9, #ENT_VAL]
     ldr x2, [x9, #ENT_VAL + 16]
-    b _val_truthy
+    b _core_val_truthy
 p_cb:
     b c_truthy_call
 p_wp:
@@ -1329,7 +1329,7 @@ p_looseeq:                          // $value == ctx-slot
     ldr x2, [x10, #ENT_VAL + 16]
     ldp x3, x4, [x9]
     ldr x5, [x9, #16]
-    b _val_loose_eq
+    b _core_val_loose_eq
 // in_array(data_get($item, key), values, strict): ctx = [key slot, ARR*, strict]
 p_in:
     stp x29, x30, [sp, #-32]!
@@ -1431,7 +1431,7 @@ c_join:
     ENTP x10, x19, x24
     ldp x0, x1, [x10, #ENT_VAL]
     ldr x2, [x10, #ENT_VAL + 16]
-    bl _val_to_str
+    bl _core_val_to_str
     add x9, x23, x24, lsl #4
     stp x0, x1, [x9]
     add x25, x25, x1
@@ -1450,12 +1450,12 @@ c_join:
     mov x0, x27
     mov x1, x20
     mov x2, x21
-    bl _mem_copy
+    bl _core_mem_copy
     mov x27, x0
 4:  add x9, x23, x24, lsl #4
     ldp x1, x2, [x9]
     mov x0, x27
-    bl _mem_copy
+    bl _core_mem_copy
     mov x27, x0
     add x24, x24, #1
     b 3b
@@ -1565,7 +1565,7 @@ c_keys_arg:
     mov x0, x10
     LEAVE
 2:  mov x0, x20
-    bl _arr_new
+    bl _core_arr_new
     mov x21, x0
     mov x22, #0
 3:  cmp x22, x20
@@ -1644,7 +1644,7 @@ CM cm_tojson
     mov x0, #V_ARRAY
     mov x1, x19
     mov x2, #0
-    bl _val_json
+    bl _core_val_json
     mov x2, x1
     mov x1, x0
     mov x0, #V_STR
@@ -1772,7 +1772,7 @@ CM cm_get
     mov x0, x19
     ldp x1, x2, [x20]
     ldr x3, [x20, #16]
-    bl _arr_find
+    bl _core_arr_find
     cbz x0, 8f
     ldp x9, x1, [x0]
     ldr x2, [x0, #16]
@@ -1805,7 +1805,7 @@ CM cm_hasany
     mov x0, x19
     ldp x1, x2, [x10, #ENT_VAL]
     ldr x3, [x10, #ENT_VAL + 16]
-    bl _arr_find
+    bl _core_arr_find
     cmp x0, #0
     cset x0, ne
     cmp x0, x23
@@ -1939,7 +1939,7 @@ c_argtrue:
     madd x9, x2, x9, x0
     ldp x0, x1, [x9]
     ldr x2, [x9, #16]
-    b _val_truthy
+    b _core_val_truthy
 1:  mov x0, #0
     ret
 
@@ -1951,7 +1951,7 @@ c_argint:
     madd x9, x2, x9, x0
     ldp x0, x1, [x9]
     ldr x2, [x9, #16]
-    b _val_to_int
+    b _core_val_to_int
 1:  mov x0, x3
     ret
 
@@ -2168,7 +2168,7 @@ c_sortby:
     mov x20, x1
     mov x21, x2
     ldr x0, [x19, #ARR_COUNT]
-    bl _arr_new
+    bl _core_arr_new
     mov x22, x0
     mov x23, #0
 1:  ldr x9, [x19, #ARR_COUNT]
@@ -2235,7 +2235,7 @@ CM cm_sortbydesc
     tst x9, #ARRF_OBJMASK
     b.ne 2f
     LSTR x0, "sortBy() with several comparisons is not supported"
-    bl _val_set_error
+    bl _core_val_set_error
     RET_NULL
 2:  mov x0, x19
     mov x1, x20
@@ -2333,7 +2333,7 @@ CM cm_uniquestrict
     ldr x2, [x25, #ENT_VAL + 16]
     ldp x3, x4, [x10, #ENT_VAL]
     ldr x5, [x10, #ENT_VAL + 16]
-    bl _val_compare
+    bl _core_val_compare
     cbnz w0, 11b
     b 10b                           // a duplicate
 12: mov x0, x23
@@ -2342,7 +2342,7 @@ CM cm_uniquestrict
     bl c_put_ent
     b 10b
 20: mov x0, #0                      // by a key / strictly: in_array($id, $exists)
-    bl _arr_new
+    bl _core_arr_new
     mov x26, x0
     mov x0, x20
     mov x1, x21
@@ -2418,7 +2418,7 @@ CM cm_groupby
     stp x13, x14, [sp]
     str x15, [sp, #16]
     mov x0, #0                      // the rest
-    bl _arr_new
+    bl _core_arr_new
     mov x24, x0
     ldr x10, [x23, #8]
     mov x26, #1
@@ -2458,7 +2458,7 @@ CM cm_groupby
 4:  stp x0, x1, [sp, #32]
     str x2, [sp, #48]
     mov x0, #1
-    bl _arr_new
+    bl _core_arr_new
     mov x28, x0
     add x1, sp, #32
     bl c_push_slot
@@ -2488,7 +2488,7 @@ CM cm_groupby
     mov x2, x1
     mov x1, x0
     mov x0, x25
-    bl _arr_find
+    bl _core_arr_find
     cbz x0, 63f
     ldr x0, [x0, #SLOT_A]
     b 64f
@@ -2597,7 +2597,7 @@ CM cm_countby
     mov x2, x1
     mov x1, x0
     mov x0, x23
-    bl _arr_slot
+    bl _core_arr_slot
     ldp x9, x10, [x0]
     cmp x9, #V_INT
     b.eq 2f
@@ -2634,7 +2634,7 @@ CM cm_partition
     mov x1, x25
     mov x2, #1
     bl c_retr
-    bl _val_truthy
+    bl _core_val_truthy
     b 3f
 2:  mov x0, sp
     mov x1, x25
@@ -2758,7 +2758,7 @@ CM cm_implode
     LA x0, l_c_empty
     mov x1, #0
     b 7f
-6:  bl _val_to_str
+6:  bl _core_val_to_str
 7:  mov x2, x1
     mov x1, x0
     mov x0, x22
@@ -2774,12 +2774,12 @@ CM cm_join
     b.lo 1f
     ldp x0, x1, [x20, #SLOT_SIZE]
     ldr x2, [x20, #SLOT_SIZE + 16]
-    bl _val_to_str
+    bl _core_val_to_str
     mov x23, x0
     mov x24, x1
     cbnz x24, 2f
 1:  ARGV 0
-    bl _val_to_str
+    bl _core_val_to_str
     mov x2, x1
     mov x1, x0
     mov x0, x19
@@ -2807,7 +2807,7 @@ CM cm_join
     bl c_slice
     mov x26, x0
     ARGV 0
-    bl _val_to_str
+    bl _core_val_to_str
     mov x2, x1
     mov x1, x0
     mov x0, x26
@@ -2816,7 +2816,7 @@ CM cm_join
     mov x27, x1
     ldp x0, x1, [x25, #ENT_VAL]
     ldr x2, [x25, #ENT_VAL + 16]
-    bl _val_to_str
+    bl _core_val_to_str
     mov x28, x0
     mov x22, x1
     add x0, x27, x24
@@ -2826,13 +2826,13 @@ CM cm_join
     str x0, [sp, #-16]!
     mov x1, x26
     mov x2, x27
-    bl _mem_copy
+    bl _core_mem_copy
     mov x1, x23
     mov x2, x24
-    bl _mem_copy
+    bl _core_mem_copy
     mov x1, x28
     mov x2, x22
-    bl _mem_copy
+    bl _core_mem_copy
     ldr x1, [sp], #16
     add x2, x27, x24
     add x2, x2, x22
@@ -2865,7 +2865,7 @@ CM cm_sum
     mov x0, x25
     mov x1, x26
     mov x2, x27
-    bl _val_add
+    bl _core_val_add
     mov x25, x0
     mov x26, x1
     mov x27, x2
@@ -2906,7 +2906,7 @@ CM cm_avg
     mov x0, x25
     mov x1, x26
     mov x2, x27
-    bl _val_add
+    bl _core_val_add
     mov x25, x0
     mov x26, x1
     mov x27, x2
@@ -2919,7 +2919,7 @@ CM cm_avg
     mov x3, #V_INT
     mov x4, x28
     mov x5, #0
-    bl _val_div
+    bl _core_val_div
     LEAVE
 9:  RET_NULL
 
@@ -2968,7 +2968,7 @@ CM cm_max
     mov x0, x25
     mov x1, x26
     mov x2, x27
-4:  bl _val_compare
+4:  bl _core_val_compare
     sxtw x9, w0
     ldp x0, x1, [sp]
     ldr x2, [sp, #16]
@@ -3032,15 +3032,15 @@ CM cm_median
     mov x0, #V_INT
     mov x1, #0
     mov x2, #0
-    bl _val_add
+    bl _core_val_add
     ldr x9, [x25, x26, lsl #3]
     ldp x3, x4, [x9, #ENT_VAL]
     ldr x5, [x9, #ENT_VAL + 16]
-    bl _val_add
+    bl _core_val_add
     mov x3, #V_INT
     mov x4, #2
     mov x5, #0
-    bl _val_div
+    bl _core_val_div
     LEAVE
 9:  RET_NULL
 
@@ -3126,7 +3126,7 @@ CM cm_every
     mov x0, x20
     mov x2, #1
     bl c_retr
-    bl _val_truthy
+    bl _core_val_truthy
     TLDG x9, T_val_error
     cbnz x9, 7f
     cbnz x0, 1b
@@ -3177,9 +3177,9 @@ CM cm_search
     ldp x3, x4, [x20]
     ldr x5, [x20, #16]
     cbz x23, 3f
-    bl _val_strict_eq
+    bl _core_val_strict_eq
     b 4f
-3:  bl _val_loose_eq
+3:  bl _core_val_loose_eq
 4:  cbz x0, 1b
 5:  ldp x0, x1, [x25, #ENT_KEY]
     ldr x2, [x25, #ENT_KEY + 16]
@@ -3214,7 +3214,7 @@ CM cm_firstorfail
     LEAVE
 8:  LA x0, l_c_inf
     LA x1, l_c_empty
-    bl _val_throw
+    bl _core_val_throw
 9:  add sp, sp, #WP_SIZE
     RET_NULL
 
@@ -3342,7 +3342,7 @@ CM cm_prepend
     mov x0, x22
     ldp x1, x2, [x25, #ENT_KEY]
     ldr x3, [x25, #ENT_KEY + 16]
-    bl _arr_find
+    bl _core_arr_find
     cbnz x0, 6b
     mov x0, x22
     mov x1, x25
@@ -3542,7 +3542,7 @@ CM cm_union
     mov x0, x22
     ldp x1, x2, [x25, #ENT_KEY]
     ldr x3, [x25, #ENT_KEY + 16]
-    bl _arr_find
+    bl _core_arr_find
     cbnz x0, 1b
     mov x0, x22
     mov x1, x25
@@ -3580,7 +3580,7 @@ CM cm_flatten
     cmp x9, #V_FLOAT                // INF (any float: all the way)
     b.eq 1f
     ARGV 0
-    bl _val_to_int
+    bl _core_val_to_int
     mov x2, x0
 1:  mov x22, x2
     mov x0, #0
@@ -3771,7 +3771,7 @@ CM cm_except
 c_key_in:
     ENTER
     mov x19, x3
-    bl _arr_norm_key
+    bl _core_arr_norm_key
     mov x20, x0
     mov x21, x1
     mov x22, x2
@@ -3783,7 +3783,7 @@ c_key_in:
     add x23, x23, #1
     ldp x0, x1, [x10, #ENT_VAL]
     ldr x2, [x10, #ENT_VAL + 16]
-    bl _arr_norm_key
+    bl _core_arr_norm_key
     cmp x0, x20
     b.ne 1b
     cmp x0, #V_INT
@@ -3796,7 +3796,7 @@ c_key_in:
     mov x2, x22
     mov x0, x1
     mov x1, x21
-    bl _mem_eq
+    bl _core_mem_eq
     cbz x0, 1b
 7:  mov x0, #1
     LEAVE
@@ -3824,7 +3824,7 @@ CM cm_intersect
     add x24, x24, #1
     ldp x0, x1, [x25, #ENT_VAL]
     ldr x2, [x25, #ENT_VAL + 16]
-    bl _val_to_str
+    bl _core_val_to_str
     mov x26, x0
     mov x27, x1
     mov x0, #0                      // found among the others?
@@ -3837,12 +3837,12 @@ CM cm_intersect
     add x24, x24, #1
     ldp x0, x1, [x10, #ENT_VAL]
     ldr x2, [x10, #ENT_VAL + 16]
-    bl _val_to_str
+    bl _core_val_to_str
     cmp x1, x27
     b.ne 31f
     mov x2, x27
     mov x1, x26
-    bl _mem_eq
+    bl _core_mem_eq
     cbnz x0, 5f
 31: mov x0, #0
     b 3b
@@ -3880,7 +3880,7 @@ CM cm_intersectbykeys
     mov x0, x23
     ldp x1, x2, [x25, #ENT_KEY]
     ldr x3, [x25, #ENT_KEY + 16]
-    bl _arr_find
+    bl _core_arr_find
     cmp x0, #0
     cset x0, ne
     cmp x0, x28
@@ -3918,7 +3918,7 @@ CM cm_combine
     b 1b
 8:  LA x0, l_c_valerr
     LA x1, l_c_combine
-    bl _val_throw
+    bl _core_val_throw
     RET_NULL
 9:  RET_ARR x23
 
@@ -3979,7 +3979,7 @@ CM cm_zip
     add x25, x25, #1
     b 3b
 80: LSTR x0, "zip() takes at most 7 arguments here"
-    bl _val_set_error
+    bl _core_val_set_error
     add sp, sp, #64
     RET_NULL
 9:  add sp, sp, #64
@@ -4070,7 +4070,7 @@ CM cm_when
     bl c_store
     ldp x0, x1, [sp]
     ldr x2, [sp, #16]
-    bl _val_truthy
+    bl _core_val_truthy
     eor x0, x0, x28
     add x22, x20, #SLOT_SIZE        // the callback
     cbnz x0, 4f
@@ -4091,7 +4091,7 @@ CM cm_when
 8:  add sp, sp, #32
     RET_ARR x19
 80: LSTR x0, "Higher-order collection proxies are not supported"
-    bl _val_set_error
+    bl _core_val_set_error
     RET_NULL
 
 // whenEmpty($callback, $default = null) / whenNotEmpty(…):

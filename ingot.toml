@@ -1,0 +1,28 @@
+# ingot/collections — draft manifest (P1-0; PACKAGES.md "The manifest"). Read by
+# tools/modules.sh and tools/deps.sh while every package still lives in the
+# framework repository.
+name         = "ingot/collections"
+version      = "0.1.0"
+description  = "Illuminate\\Support\\Collection and collect()."
+license      = "MIT"
+abi          = 1
+targets      = ["linux-x86_64", "linux-arm64", "darwin-arm64"]
+capabilities = []
+
+[require]
+"ingot/core" = "^0.1"
+
+[require-dev]   # the test host: tinker, view:render, db:sql need the kernel
+"ingot/foundation" = "^0.1"
+
+[build]
+sources = ["src"]
+headers = ["include"]   # include/arch/<arch>/ too, when present
+
+[test]   # `ingot test`: the test host, tests/cases/*.php (tinker), then run
+
+[test.env]      # the oracle's environment (the framework's tests/db/oracle/run.php)
+TEST_NOW      = "2025-01-15 10:30:00"
+TZ            = "UTC"
+APP_ENV       = "testing"
+DB_CONNECTION = "sqlite"
