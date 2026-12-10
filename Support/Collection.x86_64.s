@@ -13,7 +13,7 @@
 #    (t,a,b) _coll_construct(argv, argc)      new Collection($items)
 #    (ptr,len) _coll_to_str(t,a,b)            __toString (toJson)
 #    (t,a,b) _coll_prop(t,a,b, name_ptr, name_len)   __get: throws
-#    functions.s handlers: _coll_fn_collect, _coll_fn_make, _coll_fn_wrap,
+#    helper handlers (Support/registry.s): _coll_fn_collect, _coll_fn_make, _coll_fn_wrap,
 #      _coll_fn_empty, _coll_fn_times, _coll_fn_range   (argv, argc)
 #
 #  Register map (arm64 -> x86-64): x19 rbx, x20 r12, x21 r13, x22 r14,
@@ -305,6 +305,8 @@ c_assign:
     mov qword ptr [rdi + ARR_NEXT], rax
     mov rax, qword ptr [rsi + ARR_NEXT + 8]
     mov qword ptr [rdi + ARR_NEXT + 8], rax
+    mov rax, qword ptr [rsi + ARR_INDEX]    # V1: the key index goes with them
+    mov qword ptr [rdi + ARR_INDEX], rax
     mov rax, qword ptr [rsi + ARR_FLAGS]    # and Value's ARRF_HASINT
     and rax, 4
     mov rcx, qword ptr [rdi + ARR_FLAGS]
@@ -1232,7 +1234,11 @@ FN _coll_fn_wrap
 # Collection::range($from, $to, $step = 1) — range()
 FN _coll_fn_range
     ENTER
-    call _bf_range
+    mov rdx, rdi                    # range() (Lang), through the helpers
+    mov rcx, rsi
+    LSTR rdi, "range"
+    mov esi, 5
+    call _call_function
     cmp rax, V_ARRAY
     jne 9f
     or qword ptr [rdx + ARR_FLAGS], ARRF_COLL

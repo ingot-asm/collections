@@ -13,7 +13,7 @@
 //    (t,a,b) _coll_construct(argv, argc)      new Collection($items)
 //    (ptr,len) _coll_to_str(t,a,b)            __toString (toJson)
 //    (t,a,b) _coll_prop(t,a,b, name_ptr, name_len)   __get: throws
-//    functions.s handlers: _coll_fn_collect, _coll_fn_make, _coll_fn_wrap,
+//    helper handlers (Support/registry.s): _coll_fn_collect, _coll_fn_make, _coll_fn_wrap,
 //      _coll_fn_empty, _coll_fn_times, _coll_fn_range   (argv, argc)
 //
 //  Method handlers are (t,a,b) h(recv_slot, argv, argc); in them
@@ -278,6 +278,8 @@ c_assign:
     stp x9, x10, [x0, #ARR_COUNT]
     ldp x9, x10, [x1, #ARR_NEXT]
     stp x9, x10, [x0, #ARR_NEXT]
+    ldr x9, [x1, #ARR_INDEX]        // V1: the key index goes with them
+    str x9, [x0, #ARR_INDEX]
     ldr x9, [x1, #ARR_FLAGS]        // and Value's ARRF_HASINT
     and x9, x9, #4
     ldr x10, [x0, #ARR_FLAGS]
@@ -1139,7 +1141,11 @@ FN _coll_fn_wrap
 // Collection::range($from, $to, $step = 1) — range()
 FN _coll_fn_range
     ENTER
-    bl _bf_range
+    mov x2, x0                      // range() (Lang), through the helpers
+    mov x3, x1
+    LSTR x0, "range"
+    mov x1, #5
+    bl _call_function
     cmp x0, #V_ARRAY
     b.ne 9f
     ldr x9, [x1, #ARR_FLAGS]
